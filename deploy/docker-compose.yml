@@ -55,6 +55,8 @@ services:
   app:
     image: ghcr.io/huhn73/dominion-of-steam:${APP_TAG:-latest}
     <<: *defaults
+    # Obergrenze, keine Reservierung: schützt die anderen Apps auf dem Server (4 GB); gemessen bis 890 MB
+    mem_limit: 1536m
     env_file: .env
     environment:
       DATABASE_URL: postgres://dos:${POSTGRES_PASSWORD}@db:5432/dos
