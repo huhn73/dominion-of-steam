@@ -13,6 +13,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # Kein Build-Protokoll (.dockerbuild) als Artefakt: füllt nur den Speicher bei GitHub
+  DOCKER_BUILD_RECORD_UPLOAD: false
 
 jobs:
   test:
