@@ -64,5 +64,9 @@ ENV NODE_ENV=production \
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
+# Ohne root: Der Server braucht nur Schreibrechte im Upload-Ordner. Ein neues Volume übernimmt den
+# Besitzer von hier; ein älteres einmalig umstellen, siehe deploy/README.md
+RUN mkdir -p /app/uploads && chown node:node /app/uploads
+USER node
 WORKDIR /app/apps/server
 CMD ["node", "--enable-source-maps", "dist/index.js"]

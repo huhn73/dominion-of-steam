@@ -172,6 +172,12 @@ docker compose restart backup
 docker compose exec backup /backup.sh   # erster Dump zur Probe
 ```
 
+Die App läuft im Container als `node` (UID 1000). Ein Upload-Volume aus der Zeit davor gehört noch root; einmalig vor dem Deploy:
+
+```bash
+docker run --rm -v dominion_uploads:/uploads alpine chown -R 1000:1000 /uploads
+```
+
 Dann im Browser registrieren. Es gibt in Produktion keine Dev-Konten und keine Demo-Partie (`DEV_TOOLS` ist aus).
 
 Die eigene Adresse in `.env` als `ADMIN_EMAILS=…` eintragen (kommagetrennt für mehrere) und `docker compose up -d app` ausführen. Dann erscheint im Benutzermenü „Verwaltung“ mit der Nutzungsübersicht unter `/admin`: Konten, Partien, Verlauf über 7/30/90 Tage, ohne E-Mail-Adressen.
