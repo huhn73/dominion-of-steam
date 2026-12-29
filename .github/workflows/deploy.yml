@@ -109,7 +109,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: appleboy/ssh-action@v1
+      # Der Server führt nur ~/deploy/deploy.sh aus (Schlüssel ist darauf beschränkt): Aus dem
+      # script unten zählt allein "cd /opt/<app>", Änderungen am Ablauf gehören ins Server-Skript.
+      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}

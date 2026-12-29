@@ -48,9 +48,11 @@ services:
       - db_data:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U dos']
-      interval: 5s
+      interval: 30s
       timeout: 3s
-      retries: 20
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
 
   app:
     image: ghcr.io/huhn73/dominion-of-steam:${APP_TAG:-latest}
