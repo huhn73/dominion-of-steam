@@ -58,6 +58,7 @@ describe('dictionaries', () => {
       'Normal',
       'Land',
       'Lobby',
+      'Pause',
       'Online',
       'Offline',
       'Zoom',

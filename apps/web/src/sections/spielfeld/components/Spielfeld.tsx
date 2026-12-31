@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gameText } from './report'
-import { Crosshair, Crown, Fuel, Hourglass, Map as MapIcon, Maximize2, Play, SkipForward, Swords, Trophy, X } from 'lucide-react'
+import { Crosshair, Crown, Fuel, Hourglass, List, Map as MapIcon, Maximize2, Pause, Play, SkipForward, Swords, Trophy, X } from 'lucide-react'
 import type { BoardCue, City, GameEvent, HexCoord, SpielfeldUndZuegeProps, Unit } from '../types'
 import { ambienceMix, mixChanged } from '../../../audio/ambience'
 import {
@@ -15,7 +15,7 @@ import {
   mapPixelSize,
   neighbors,
   PARTICIPANT_HEX,
-  pathTurns,
+  pathSteps,
   reachableTiles,
   sameHex,
 } from './hex'
@@ -32,10 +32,12 @@ import {
   nextPendingUnit,
   nextTapSelection,
   ownUnitsAt,
+  pendingUnits,
   productionOverview,
 } from './selection'
 import { UnitPanel } from './UnitPanel'
 import { CityPanel } from './CityPanel'
+import { Einheitenliste, type UnitFilter } from './Einheitenliste'
 import { EventLog } from './EventLog'
 import { Rundenbericht, type ReportFooter } from './Rundenbericht'
 import { buildTurnReport, type ReportEntry, type TurnReport } from './report'
@@ -46,6 +48,9 @@ import { useLocale, useT } from '../../../i18n'
 // Typography: Big Shoulders Display (headings), Barlow (UI), IBM Plex Mono (numbers)
 
 type Mode = 'normal' | 'patrol' | 'unload'
+
+const REPLAY_BUTTON =
+  'flex min-h-10 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-stone-800 px-1.5 text-xs font-semibold hover:bg-stone-700 disabled:opacity-40 disabled:hover:bg-stone-800 max-sm:[&>svg]:hidden sm:px-3 sm:uppercase sm:tracking-wide'
 
 /** Arrow keys pan by this many screen pixels (Shift: four times) */
 const KEY_PAN_PX = 80
@@ -205,6 +210,11 @@ export function Spielfeld({
   const [logOpen, setLogOpen] = useState(false)
   const [minimapOpen, setMinimapOpen] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
+  // List of the units without orders; the filter stays for the next time
+  const [listOpen, setListOpen] = useState(false)
+  const [listFilter, setListFilter] = useState<UnitFilter>('all')
+  // Tile of the early halt whose reason is shown
+  const [haltAt, setHaltAt] = useState<HexCoord | null>(null)
   // Turn report card; `reopened` from the event log only offers „Schließen“
   const [report, setReport] = useState<{ data: TurnReport; reopened: boolean } | null>(null)
   // Result card of a finished match; „Karte ansehen“ closes it, the pill reopens it
@@ -249,11 +259,20 @@ export function Spielfeld({
 
   const pathMarkers: PathMarker[] = useMemo(() => {
     if (!preview || !selectedUnit || !selectedType) return []
-    const turns = pathTurns(selectedUnit, selectedType, preview.path, idx)
+    const steps = pathSteps(selectedUnit, selectedType, preview.path, idx)
     return preview.path
-      .map((coord, i) => ({ coord, turn: turns[i] }))
+      .map((coord, i) => {
+        const terrain = idx.terrainAt(coord)
+        // Only rough terrain halts (`endsMovement`)
+        const halt =
+          steps[i].halted && terrain
+            ? { terrain, text: t(`board.halt.${terrain as 'forest' | 'hills' | 'mountains'}`) }
+            : undefined
+        return { coord, turn: steps[i].turn, halt }
+      })
       .filter((m, i, all) => i === all.length - 1 || all[i + 1].turn !== m.turn)
-  }, [preview, selectedUnit, selectedType, idx])
+  }, [preview, selectedUnit, selectedType, idx, t])
+  const haltText = haltAt && pathMarkers.find((m) => sameHex(m.coord, haltAt))?.halt?.text
   const previewBeyondReach = !!preview && !reach.has(hexKey(preview.target))
 
   const unloadTargets = useMemo(() => {
@@ -271,7 +290,8 @@ export function Spielfeld({
     })
   }, [mode, selectedUnit, idx, youId])
 
-  const pendingOrders = units.filter((u) => u.ownerId === youId && u.needsOrders && !u.carriedBy)
+  const pendingOrders = pendingUnits(units, youId)
+  const showList = listOpen && canAct && pendingOrders.length > 0
 
   /** Another type picked in a city whose build already has rounds in it */
   const [pendingBuild, setPendingBuild] = useState<{ cityId: string; from: string; to: string } | null>(null)
@@ -289,6 +309,8 @@ export function Spielfeld({
   }
 
   const resetTransient = () => {
+    setListOpen(false)
+    setHaltAt(null)
     setPendingBuild(null)
     setPreview(null)
     setPendingAttack(null)
@@ -447,12 +469,20 @@ export function Spielfeld({
   // Opponent replay
   // ---------------------------------------------------------------------------
   const [replayPos, setReplayPos] = useState({ action: 0, step: 0 })
+  const [replayPaused, setReplayPaused] = useState(false)
+  // Every replay starts at its beginning: the board stays mounted from round to round
+  useEffect(() => {
+    if (match.phase === 'replay') return
+    setReplayPos({ action: 0, step: 0 })
+    setReplayPaused(false)
+  }, [match.phase])
   // The report card holds the replay until „Gegnerzüge ansehen“
   const replayAction = match.phase === 'replay' && !report ? replay[replayPos.action] : undefined
 
   // Callbacks change identity on every render; keep them out of the timer effect's deps
   const replayCallbacks = useRef({ onSkipReplay, centerOn })
   const replayStepRef = useRef<string | null>(null)
+  const replayCenteredRef = useRef<string | null>(null)
   useEffect(() => {
     replayCallbacks.current = { onSkipReplay, centerOn }
   })
@@ -465,21 +495,40 @@ export function Spielfeld({
     }
     const last = replayAction.path.length - 1
     const current = replayAction.path[replayPos.step]
-    if (viewport.width > 0) replayCallbacks.current.centerOn(current)
+    // Once per step, so that a paused scene leaves the map to the player
     const stepKey = `${replayAction.id}:${replayPos.step}`
+    if (viewport.width > 0 && replayCenteredRef.current !== stepKey) {
+      replayCenteredRef.current = stepKey
+      replayCallbacks.current.centerOn(current)
+    }
     if (replayStepRef.current !== stepKey) {
       replayStepRef.current = stepKey
       cue({ type: 'replayStep', action: replayAction.action, last: replayPos.step === last })
-      if (replayPos.step === last && replayAction.action !== 'move') cue({ type: 'hit' })
+      if (replayPos.step === last && replayAction.action !== 'move') {
+        cue({ type: 'hit' })
+        setCombatFx({ coord: current, id: Date.now() })
+      }
     }
-    if (replayPos.step === last && replayAction.action !== 'move') setCombatFx({ coord: current, id: Date.now() })
+  }, [match.phase, report, replayAction, replayPos, viewport.width, cue])
+
+  // The clock of the replay; „Pause“ stops only this
+  useEffect(() => {
+    if (!replayAction || replayPaused) return
+    const last = replayAction.path.length - 1
     const t = setTimeout(
       () =>
         setReplayPos((p) => (p.step < last ? { ...p, step: p.step + 1 } : { action: p.action + 1, step: 0 })),
       replayPos.step === last ? 1100 : 500,
     )
     return () => clearTimeout(t)
-  }, [match.phase, report, replayAction, replayPos, viewport.width])
+  }, [replayAction, replayPos, replayPaused])
+
+  /** Next visible attack or capture behind the current action; -1: none left */
+  const nextFight = replay.findIndex((r, i) => i > replayPos.action && r.action !== 'move')
+  const jumpToFight = () => {
+    setReplayPos({ action: nextFight, step: 0 })
+    setReplayPaused(false)
+  }
 
   // ---------------------------------------------------------------------------
   // Turn report: once per turn, when the own turn starts (also on a fresh page load)
@@ -653,6 +702,8 @@ export function Spielfeld({
   }
 
   const handleTap = (c: HexCoord) => {
+    setListOpen(false)
+    setHaltAt(null)
     if (!idx.tileAt(c)) return
 
     if (canAct && selectedUnit && selectedIsYours) {
@@ -781,6 +832,8 @@ export function Spielfeld({
   // Right click / Esc: undo the innermost step first
   const cancelStep = () => {
     if (confirmEnd) setConfirmEnd(false)
+    else if (showList) setListOpen(false)
+    else if (haltText) setHaltAt(null)
     else if (report && reportFooter === 'close') closeReport()
     else if (report && reportFooter === 'continue') continueFromReport()
     else if (report) return // pending replay: watch or skip explicitly
@@ -878,6 +931,7 @@ export function Spielfeld({
       return
     }
     setConfirmEnd(false)
+    setListOpen(false)
     selectUnit(null)
     setSelectedCityId(null)
     cue({ type: 'turnEnded' })
@@ -962,6 +1016,7 @@ export function Spielfeld({
         path={preview?.path ?? null}
         pathMarkers={pathMarkers}
         pathBeyondReach={previewBeyondReach}
+        onHalt={setHaltAt}
         patrolPoints={selectedUnit ? (mode === 'patrol' ? [selectedUnit, ...patrolPoints] : []) : []}
         unloadTargets={unloadTargets}
         ghost={ghost ?? combatPlay?.ghost ?? null}
@@ -1072,10 +1127,14 @@ export function Spielfeld({
 
       {/* Replay overlay */}
       {replayAction && (
-        <div className="absolute inset-x-0 top-16 z-20 flex justify-center px-3 sm:top-4">
-          <div className="flex items-center gap-3 rounded-full border border-stone-700 bg-stone-950/90 py-1.5 pl-4 pr-1.5 text-stone-100 shadow-2xl backdrop-blur">
-            <Play className="size-4 shrink-0 text-rose-400" />
-            <div className="min-w-0">
+        <div className="absolute inset-x-0 top-16 z-20 flex justify-center px-3 xl:top-4">
+          <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-stone-700 bg-stone-950/90 py-1.5 pl-4 pr-1.5 text-stone-100 shadow-2xl backdrop-blur sm:flex-nowrap sm:rounded-full">
+            {replayPaused ? (
+              <Pause className="size-4 shrink-0 text-amber-400" />
+            ) : (
+              <Play className="size-4 shrink-0 text-rose-400" />
+            )}
+            <div className="min-w-0 flex-1">
               <p className="font-['Big_Shoulders_Display'] text-sm font-bold uppercase leading-tight tracking-widest">
                 {t('board.replay.title')} ·{' '}
                 <span style={{ color: replayActor ? PARTICIPANT_HEX[replayActor.color].base : undefined }}>{replayActor?.name}</span>
@@ -1090,13 +1149,18 @@ export function Spielfeld({
             <span className="font-['IBM_Plex_Mono'] text-xs text-stone-400">
               {replayPos.action + 1}/{replay.length}
             </span>
-            <button
-              type="button"
-              onClick={() => onSkipReplay?.()}
-              className="flex min-h-10 items-center gap-1 rounded-full bg-stone-800 px-3 text-xs font-semibold uppercase tracking-wide hover:bg-stone-700"
-            >
-              <SkipForward className="size-4" /> {t('board.replay.skip')}
-            </button>
+            <div className="flex w-full gap-1 sm:w-auto">
+              <button type="button" onClick={() => setReplayPaused((p) => !p)} className={REPLAY_BUTTON}>
+                {replayPaused ? <Play className="size-4" /> : <Pause className="size-4" />}
+                {t(replayPaused ? 'board.replay.resume' : 'board.replay.pause')}
+              </button>
+              <button type="button" onClick={jumpToFight} disabled={nextFight < 0} className={REPLAY_BUTTON}>
+                <Swords className="size-4" /> {t('board.replay.nextFight')}
+              </button>
+              <button type="button" onClick={() => onSkipReplay?.()} className={REPLAY_BUTTON}>
+                <SkipForward className="size-4" /> {t('board.replay.skip')}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1124,6 +1188,23 @@ export function Spielfeld({
               </p>
             </div>
             <button type="button" onClick={() => setToast(null)} aria-label={t('board.close')} className="flex size-9 items-center justify-center rounded text-stone-400 hover:text-stone-100">
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Why the planned march halts early */}
+      {haltText && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center px-3 sm:top-4" role="status">
+          <div className="pointer-events-auto flex max-w-sm items-center gap-2 rounded-lg border-l-4 border-rose-400 bg-stone-950/95 py-1 pl-4 pr-1 text-sm text-stone-100 shadow-2xl">
+            <p className="py-1">{haltText}</p>
+            <button
+              type="button"
+              onClick={() => setHaltAt(null)}
+              aria-label={t('board.close')}
+              className="flex size-11 shrink-0 items-center justify-center rounded text-stone-400 hover:text-stone-100"
+            >
               <X className="size-4" />
             </button>
           </div>
@@ -1404,16 +1485,43 @@ export function Spielfeld({
 
       {/* Bottom action bar */}
       <div
-        className={`absolute bottom-4 left-1/2 z-10 -translate-x-1/2 items-stretch gap-2 rounded-xl border border-stone-800 bg-stone-950/90 p-1.5 shadow-2xl backdrop-blur ${
+        className={`absolute bottom-4 left-1/2 ${showList ? 'z-20' : 'z-10'} -translate-x-1/2 items-stretch gap-2 rounded-xl border border-stone-800 bg-stone-950/90 p-1.5 shadow-2xl backdrop-blur ${
           sheetOpen ? 'hidden md:flex' : 'flex'
         } ${selectedUnit ? 'md:left-[calc(50%+12rem)]' : ''}`}
       >
+        {showList && (
+          <div className="absolute bottom-full left-1/2 mb-2 w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2">
+            <Einheitenliste
+              units={pendingOrders.map(withType)}
+              filter={listFilter}
+              onFilter={setListFilter}
+              onSelect={(id) => {
+                const unit = units.find((u) => u.id === id)
+                selectUnit(id)
+                if (unit) centerOn(unit)
+              }}
+              onClose={() => setListOpen(false)}
+            />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setListOpen((o) => !o)}
+          aria-label={t('board.pendingList.title')}
+          title={t('board.pendingList.title')}
+          aria-expanded={showList}
+          aria-controls={showList ? 'dos-pending-list' : undefined}
+          disabled={!canAct || pendingOrders.length === 0}
+          className="flex h-12 w-10 items-center justify-center rounded-lg text-stone-200 sm:w-12 transition-colors hover:bg-stone-800 aria-expanded:bg-stone-800 disabled:opacity-40"
+        >
+          <List className="size-5" />
+        </button>
         <button
           type="button"
           onClick={nextUnit}
           title={t('board.nextUnit')}
           disabled={!canAct || pendingOrders.length === 0}
-          className="flex min-h-12 items-center gap-2 rounded-lg px-3 text-stone-200 transition-colors hover:bg-stone-800 disabled:opacity-40"
+          className="flex min-h-12 items-center gap-2 rounded-lg px-2 text-stone-200 sm:px-3 transition-colors hover:bg-stone-800 disabled:opacity-40"
         >
           <Crosshair className="size-5" />
           <span className="whitespace-nowrap font-['Big_Shoulders_Display'] text-sm font-bold uppercase tracking-widest">
@@ -1426,7 +1534,7 @@ export function Spielfeld({
           onClick={handleEndTurn}
           disabled={!canAct}
           data-tutorial-focus={focusUi === 'endTurn' ? '' : undefined}
-          className="min-h-12 whitespace-nowrap rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 px-5 font-['Big_Shoulders_Display'] text-base font-black uppercase tracking-[0.18em] text-stone-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition hover:from-amber-300 hover:to-amber-500 disabled:from-stone-600 disabled:to-stone-700 disabled:text-stone-400"
+          className="min-h-12 whitespace-nowrap rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 px-3 sm:px-5 font-['Big_Shoulders_Display'] text-base font-black uppercase tracking-[0.18em] text-stone-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition hover:from-amber-300 hover:to-amber-500 disabled:from-stone-600 disabled:to-stone-700 disabled:text-stone-400"
         >
           {result ? t('board.matchEnded') : t('board.endTurn')}
         </button>

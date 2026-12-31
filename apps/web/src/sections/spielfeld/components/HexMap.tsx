@@ -1,10 +1,11 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
-import { Crown, Eye, Flag, Repeat } from 'lucide-react'
+import { Crown, Eye, Flag, Mountain, Repeat, Trees } from 'lucide-react'
 import type {
   City,
   GameMap,
   HexCoord,
   Participant,
+  Terrain,
   Unit,
   UnitType,
 } from '../types'
@@ -21,6 +22,8 @@ export type { Camera } from './camera'
 export interface PathMarker {
   coord: HexCoord
   turn: number
+  /** Terrain that ends the round here although moves were left, with the explanation */
+  halt?: { terrain: Terrain; text: string }
 }
 
 export interface Ghost {
@@ -49,6 +52,8 @@ interface HexMapProps {
   path: HexCoord[] | null
   pathMarkers: PathMarker[]
   pathBeyondReach?: boolean
+  /** The symbol of an early halt was tapped */
+  onHalt?: (c: HexCoord) => void
   patrolPoints: HexCoord[]
   unloadTargets: HexCoord[]
   ghost?: Ghost | null
@@ -401,6 +406,7 @@ export function HexMap({
   pinchExponent = 1,
   highlight = null,
   onTap,
+  onHalt,
   onDrag,
   onDragEnd,
   onCancel,
@@ -629,6 +635,37 @@ export function HexMap({
                     {Math.round(t.odds.killChance * 100)} %
                   </text>
                 </g>
+              </g>
+            )
+          })}
+
+          {/* Early halts on the planned path; the tile itself stays tappable around the symbol */}
+          {pathMarkers.map(({ coord, halt }) => {
+            if (!halt) return null
+            const { x, y } = hexToPixel(coord)
+            const Icon = halt.terrain === 'forest' ? Trees : Mountain
+            return (
+              <g
+                key={`h-${hexKey(coord)}`}
+                transform={`translate(${x + 18},${y - 18})`}
+                role="button"
+                tabIndex={0}
+                aria-label={halt.text}
+                className="cursor-pointer outline-none [&:focus-visible>.dos-halt]:stroke-white"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={() => onHalt?.(coord)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onHalt?.(coord)
+                }}
+              >
+                <title>{halt.text}</title>
+                <circle r={18} fill="transparent" />
+                <circle r={11} className="dos-halt fill-stone-900 stroke-rose-400" strokeWidth={2} />
+                <Icon x={-7} y={-7} width={14} height={14} color="#fda4af" strokeWidth={2.2} aria-hidden />
               </g>
             )
           })}

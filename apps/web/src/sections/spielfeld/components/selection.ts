@@ -35,12 +35,16 @@ export function nextTapSelection({
   return city ? { cityId: city.id } : null
 }
 
+/** Own units without orders: the counter, the list and „Nächste Einheit“ all use this */
+const isPending = (u: Unit, youId: string) => u.ownerId === youId && u.needsOrders && !u.carriedBy
+export const pendingUnits = (units: Unit[], youId: string) => units.filter((u) => isPending(u, youId))
+
 /**
  * The next own unit that still needs orders after `cursor` (index of the last selected unit in
  * `units`), wrapping around to the start.
  */
 export function nextPendingUnit(units: Unit[], youId: string, cursor: number): Unit | undefined {
-  const pending = (u: Unit) => u.ownerId === youId && u.needsOrders && !u.carriedBy
+  const pending = (u: Unit) => isPending(u, youId)
   return units.find((u, i) => i > cursor && pending(u)) ?? units.find(pending)
 }
 

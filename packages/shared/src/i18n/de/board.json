@@ -15,7 +15,10 @@
     "move": "bewegt sich",
     "attack": "greift an",
     "capture": "erobert",
-    "skip": "Überspringen"
+    "skip": "Überspringen",
+    "pause": "Pause",
+    "resume": "Fortsetzen",
+    "nextFight": "Nächstes Gefecht"
   },
   "toast": {
     "win": "Sieg",
@@ -48,6 +51,11 @@
   "noReturn": "Kein Rückweg",
   "cancel": "Abbrechen",
   "flyAnyway": "Trotzdem fliegen",
+  "halt": {
+    "forest": "Der Wald beendet hier die Bewegung. Fahrzeuge fahren erst in der nächsten Runde weiter. In Städten gilt das nicht.",
+    "hills": "Die Hügel beenden hier die Bewegung. Fahrzeuge fahren erst in der nächsten Runde weiter. In Städten gilt das nicht.",
+    "mountains": "Das Gebirge beendet hier die Bewegung. Fahrzeuge fahren erst in der nächsten Runde weiter. In Städten gilt das nicht."
+  },
   "attack": {
     "title": "Angriff",
     "captureChance": "Eroberungschance",
@@ -71,6 +79,13 @@
   "pendingOrders": {
     "one": "{count} Einheit hat in dieser Runde noch keine Befehle.",
     "other": "{count} Einheiten haben in dieser Runde noch keine Befehle."
+  },
+  "pendingList": {
+    "title": "Einheiten ohne Befehl",
+    "filter": "Einheiten filtern",
+    "all": "Alle",
+    "fuel": "Treibstoff {fuel} von {range}",
+    "empty": "Hier haben alle Einheiten ihre Befehle."
   },
   "stranded": {
     "one": "Ein Flugzeug erreicht mit dem Treibstoff keine Basis mehr: {list}.",

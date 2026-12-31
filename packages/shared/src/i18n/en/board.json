@@ -15,7 +15,10 @@
     "move": "moves",
     "attack": "attacks",
     "capture": "captures",
-    "skip": "Skip"
+    "skip": "Skip",
+    "pause": "Pause",
+    "resume": "Resume",
+    "nextFight": "Next fight"
   },
   "toast": {
     "win": "Victory",
@@ -48,6 +51,11 @@
   "noReturn": "No way back",
   "cancel": "Cancel",
   "flyAnyway": "Fly anyway",
+  "halt": {
+    "forest": "The forest ends the move here. Vehicles drive on in the next round. Cities are exempt.",
+    "hills": "The hills end the move here. Vehicles drive on in the next round. Cities are exempt.",
+    "mountains": "The mountains end the move here. Vehicles drive on in the next round. Cities are exempt."
+  },
   "attack": {
     "title": "Attack",
     "captureChance": "Chance to capture",
@@ -71,6 +79,13 @@
   "pendingOrders": {
     "one": "{count} unit has no orders this round yet.",
     "other": "{count} units have no orders this round yet."
+  },
+  "pendingList": {
+    "title": "Units without orders",
+    "filter": "Filter units",
+    "all": "All",
+    "fuel": "Fuel {fuel} of {range}",
+    "empty": "All units here have their orders."
   },
   "stranded": {
     "one": "One aircraft cannot reach a base with its fuel: {list}.",

@@ -371,16 +371,23 @@ function weightedPath(
   return null
 }
 
+export interface PathStep {
+  /** Round in which the step is reached (1 = this round) */
+  turn: number
+  /** The terrain ends the round here although moves were left */
+  halted: boolean
+}
+
 /**
- * Round in which each step of a path is reached (1 = this round), starting with `budget` moves
- * and `movement` per later round; tiles where `stops` holds end the round.
+ * Rounds of the steps of a path, starting with `budget` moves and `movement` per later round;
+ * tiles where `stops` holds end the round.
  */
 function stepTurns(
   budget: number,
   movement: number,
   path: readonly HexCoord[],
   stops: (c: HexCoord) => boolean,
-) {
+): PathStep[] {
   let turn = 1
   let left = budget
   return path.map((c) => {
@@ -388,13 +395,15 @@ function stepTurns(
       turn++
       left = movement
     }
-    left = stops(c) ? 0 : left - 1
-    return turn
+    left -= 1
+    const halted = left > 0 && stops(c)
+    if (halted) left = 0
+    return { turn, halted }
   })
 }
 
-/** Round number (1 = this round) in which the unit reaches each step of the path */
-export function pathTurns(
+/** For each step of the path: the round the unit gets there and whether terrain halts it early */
+export function pathSteps(
   unit: Unit,
   type: UnitType,
   path: readonly HexCoord[],
@@ -404,6 +413,10 @@ export function pathTurns(
   return stepTurns(moveBudget(unit), movement, path, (c) => stopsOn(type, c, idx))
 }
 
+/** Round number (1 = this round) in which the unit reaches each step of the path */
+export const pathTurns = (...args: Parameters<typeof pathSteps>) =>
+  pathSteps(...args).map((s) => s.turn)
+
 /** Full rounds a march along the path takes, starting at the beginning of a round */
 export function marchTurns(
   type: UnitType,
@@ -412,7 +425,7 @@ export function marchTurns(
   movement = type.movement,
 ) {
   if (!path.length) return 0
-  return stepTurns(0, movement, path, (c) => stopsOn(type, c, idx)).at(-1)! - 1
+  return stepTurns(0, movement, path, (c) => stopsOn(type, c, idx)).at(-1)!.turn - 1
 }
 
 export interface AttackTarget {
