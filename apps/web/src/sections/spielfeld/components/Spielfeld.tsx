@@ -39,6 +39,7 @@ import { UnitPanel } from './UnitPanel'
 import { CityPanel } from './CityPanel'
 import { Einheitenliste, type UnitFilter } from './Einheitenliste'
 import { EventLog } from './EventLog'
+import { Rueckfrage } from './Rueckfrage'
 import { Rundenbericht, type ReportFooter } from './Rundenbericht'
 import { buildTurnReport, type ReportEntry, type TurnReport } from './report'
 import { MiniMap } from './MiniMap'
@@ -210,6 +211,8 @@ export function Spielfeld({
   const [logOpen, setLogOpen] = useState(false)
   const [minimapOpen, setMinimapOpen] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
+  /** „Zu den Einheiten“ leaves the question for the board */
+  const toBoard = useRef(false)
   // List of the units without orders; the filter stays for the next time
   const [listOpen, setListOpen] = useState(false)
   const [listFilter, setListFilter] = useState<UnitFilter>('all')
@@ -301,6 +304,7 @@ export function Spielfeld({
     askedCity?.ownerId === youId && askedCity.production?.unitTypeId === pendingBuild?.from
       ? (askedCity.production?.progress ?? 0)
       : 0
+  const askingBuild = lostRounds > 0
   const pickProduction = (city: City, typeId: string) => {
     const build = city.production
     if (build && build.progress > 0 && build.unitTypeId !== typeId)
@@ -832,6 +836,7 @@ export function Spielfeld({
   // Right click / Esc: undo the innermost step first
   const cancelStep = () => {
     if (confirmEnd) setConfirmEnd(false)
+    else if (askingBuild) setPendingBuild(null)
     else if (showList) setListOpen(false)
     else if (haltText) setHaltAt(null)
     else if (report && reportFooter === 'close') closeReport()
@@ -863,7 +868,7 @@ export function Spielfeld({
     keyRef.current = {
       cancel: cancelStep,
       next: nextUnit,
-      nextAllowed: canAct && !pendingAttack && !pendingMove && !confirmEnd && mode === 'normal',
+      nextAllowed: canAct && !pendingAttack && !pendingMove && !askingBuild && !confirmEnd && mode === 'normal',
       zoomBy,
       panBy,
       fitMap,
@@ -926,6 +931,8 @@ export function Spielfeld({
   // „Nachfrage beim Zugende“ off: units without orders do not ask; stranded aircraft always do
   const askPending = controls?.confirmEndTurn !== false && pendingOrders.length > 0
   const handleEndTurn = () => {
+    if (askingBuild) return
+    setPendingMove(null)
     if ((askPending || stranded.length > 0) && !confirmEnd) {
       setConfirmEnd(true)
       return
@@ -1354,9 +1361,9 @@ export function Spielfeld({
       )}
 
       {/* Another build order: the rounds already spent would be lost */}
-      {pendingBuild && lostRounds > 0 && (
+      {pendingBuild && askingBuild && (
         <div className="absolute inset-0 z-40 flex items-end justify-center bg-stone-950/50 p-3 sm:items-center">
-          <div role="alertdialog" aria-labelledby="dos-build-title" className="w-full max-w-sm rounded-xl border border-stone-300 bg-white p-5 shadow-2xl dark:border-stone-700 dark:bg-stone-900">
+          <Rueckfrage labelledBy="dos-build-title" className="w-full max-w-sm rounded-xl border border-stone-300 bg-white p-5 shadow-2xl dark:border-stone-700 dark:bg-stone-900">
             <h2 id="dos-build-title" className="font-['Big_Shoulders_Display'] text-2xl font-black uppercase tracking-wider">
               {t('board.buildChange.title')}
             </h2>
@@ -1370,7 +1377,6 @@ export function Spielfeld({
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                autoFocus
                 onClick={() => setPendingBuild(null)}
                 className="min-h-11 flex-1 rounded-md border border-stone-300 text-sm font-semibold hover:border-teal-500 dark:border-stone-600"
               >
@@ -1387,14 +1393,14 @@ export function Spielfeld({
                 {t('board.buildChange.change')}
               </button>
             </div>
-          </div>
+          </Rueckfrage>
         </div>
       )}
 
       {/* No way back: aircraft move beyond the fuel to return */}
       {pendingMove && (
         <div className="absolute inset-x-0 bottom-24 z-30 flex justify-center px-3 md:bottom-28">
-          <div role="alertdialog" aria-labelledby="dos-fuel-title" className="w-full max-w-sm rounded-xl border border-rose-500/60 bg-stone-950/95 p-4 text-stone-100 shadow-2xl">
+          <Rueckfrage labelledBy="dos-fuel-title" className="w-full max-w-sm rounded-xl border border-rose-500/60 bg-stone-950/95 p-4 text-stone-100 shadow-2xl">
             <p id="dos-fuel-title" className="font-['Big_Shoulders_Display'] text-xs font-bold uppercase tracking-[0.25em] text-rose-400">{t('board.noReturn')}</p>
             <p className="mt-1 text-sm">{noReturnText(t, pendingMove)}</p>
             <div className="mt-3 flex gap-2">
@@ -1413,7 +1419,7 @@ export function Spielfeld({
                 <Fuel className="size-4" /> {t('board.flyAnyway')}
               </button>
             </div>
-          </div>
+          </Rueckfrage>
         </div>
       )}
 
@@ -1543,7 +1549,7 @@ export function Spielfeld({
       {/* End-turn confirmation */}
       {confirmEnd && (
         <div className="absolute inset-0 z-40 flex items-end justify-center bg-stone-950/50 p-3 sm:items-center">
-          <div role="alertdialog" aria-labelledby="dos-end-title" className="w-full max-w-sm rounded-xl border border-stone-300 bg-white p-5 shadow-2xl dark:border-stone-700 dark:bg-stone-900">
+          <Rueckfrage leaves={toBoard} labelledBy="dos-end-title" className="w-full max-w-sm rounded-xl border border-stone-300 bg-white p-5 shadow-2xl dark:border-stone-700 dark:bg-stone-900">
             <h2 id="dos-end-title" className="font-['Big_Shoulders_Display'] text-2xl font-black uppercase tracking-wider">
               {t('board.endTurnQ')}
             </h2>
@@ -1574,6 +1580,7 @@ export function Spielfeld({
               <button
                 type="button"
                 onClick={() => {
+                  toBoard.current = true
                   setConfirmEnd(false)
                   if (askPending) nextUnit()
                   else if (stranded[0]) {
@@ -1593,7 +1600,7 @@ export function Spielfeld({
                 {t('board.endAnyway')}
               </button>
             </div>
-          </div>
+          </Rueckfrage>
         </div>
       )}
 

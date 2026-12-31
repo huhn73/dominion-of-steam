@@ -502,6 +502,111 @@ describe('Bauauftrag wechseln', () => {
   })
 })
 
+describe('Rückfragen halten die Tastatur fest (#11)', () => {
+  const home = data.cities.find((c) => c.ownerId === 'p1')!
+  const buildQuestion = async (overrides: Partial<SpielfeldUndZuegeProps> = {}) => {
+    const production = { unitTypeId: 'panzerwagen', progress: 5, turnsRemaining: 1 }
+    const onSetProduction = vi.fn()
+    const board = renderBoard({
+      cities: data.cities.map((c) => (c.id === home.id ? { ...c, production } : c)),
+      units: data.units.filter((u) => u.col !== home.col || u.row !== home.row),
+      onSetProduction,
+      ...overrides,
+    })
+    tap(home)
+    const option = within(screen.getByRole('region', { name: /Stadt/ })).getByRole('button', {
+      name: /^Grenadiere/,
+    })
+    option.focus()
+    await userEvent.keyboard('{Enter}')
+    return { ...board, onSetProduction, option }
+  }
+  /** Tabs both ways, more often than there are buttons on the board */
+  const staysInside = async (name: string, first: string, second: string) => {
+    const dialog = screen.getByRole('alertdialog', { name })
+    const [a, b] = [first, second].map((n) => within(dialog).getByRole('button', { name: n }))
+    expect(a).toHaveFocus()
+    for (const shift of [false, true])
+      for (let i = 0; i < 5; i += 1) {
+        await userEvent.tab({ shift })
+        expect(i % 2 === 0 ? b : a).toHaveFocus()
+        if (i === 4) a!.focus()
+      }
+    // A tap on the text drops the focus; Tab finds the way back
+    a!.blur()
+    await userEvent.tab()
+    expect(a).toHaveFocus()
+  }
+
+  it('wechselt mit Tab nur zwischen den Antworten', async () => {
+    await buildQuestion()
+    await staysInside('Auftrag wechseln?', 'Weiterbauen', 'Auftrag wechseln')
+  })
+
+  it('nimmt dem Spielmenü außerhalb des Spielfelds die Tabulatortaste nicht weg', async () => {
+    await buildQuestion()
+    const menu = document.body.appendChild(document.createElement('div'))
+    menu.innerHTML = '<button>Eins</button><button>Zwei</button>'
+    const [one, two] = [...menu.querySelectorAll('button')]
+    one!.focus()
+    await userEvent.tab()
+    expect(two).toHaveFocus()
+    menu.remove()
+  })
+
+  it.each([
+    ['offene Einheiten, Nachfrage an', true, true, 4],
+    ['offene Einheiten, Nachfrage aus', true, false, 4],
+    ['keine offenen Einheiten', false, true, 2],
+  ])('beendet keinen Zug: %s', async (_, open, confirmEndTurn, tabs) => {
+    const { onEndTurn, onSetProduction, option } = await buildQuestion({
+      units: data.units
+        .filter((u) => u.col !== home.col || u.row !== home.row)
+        .map((u) => (open ? u : { ...u, needsOrders: false })),
+      controls: { dragUnits: true, confirmEndTurn, zoomSensitivity: 50 },
+    })
+    await userEvent.tab()
+    for (let i = 1; i < tabs; i += 1) await userEvent.tab()
+    // Even a click that gets past the dialog must not end the turn
+    fireEvent.click(endTurnButton())
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
+    await userEvent.keyboard('{Enter}')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(option).toHaveFocus()
+    await userEvent.keyboard('{Enter}{Escape}')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onEndTurn).not.toHaveBeenCalled()
+    expect(onSetProduction).not.toHaveBeenCalled()
+  })
+
+  it('wechselt den Auftrag per Tastatur genau einmal und gibt das Spielfeld frei', async () => {
+    const { onSetProduction, option } = await buildQuestion()
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(onSetProduction).toHaveBeenCalledExactlyOnceWith(home.id, 'grenadiere')
+    expect(option).toHaveFocus()
+    await userEvent.tab()
+    expect(option).not.toHaveFocus()
+  })
+
+  it('hält auch „Zug beenden?“ fest und springt danach mit der Leertaste weiter', async () => {
+    const { onEndTurn, onSelectUnit } = renderBoard()
+    endTurnButton().focus()
+    await userEvent.keyboard('{Enter}')
+    await staysInside('Zug beenden?', 'Zu den Einheiten', 'Trotzdem beenden')
+    await userEvent.keyboard('{Escape}')
+    expect(endTurnButton()).toHaveFocus()
+    await userEvent.keyboard('{Enter}{Enter}')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(endTurnButton()).not.toHaveFocus()
+    const jumps = onSelectUnit.mock.calls.length
+    await userEvent.keyboard(' ')
+    expect(onSelectUnit.mock.calls.length).toBeGreaterThan(jumps)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(onEndTurn).not.toHaveBeenCalled()
+  })
+})
+
 describe('Flugzeuge: Treibstoffschutz und Erkunden', () => {
   const plane = () => data.units.find((u) => u.id === 'u8')!
   const planeType = () => data.unitTypes.find((t) => t.id === 'doppeldecker')!
@@ -543,6 +648,11 @@ describe('Flugzeuge: Treibstoffschutz und Erkunden', () => {
     expect(dialog()).not.toBeInTheDocument()
     tap(target)
     expect(dialog()).toHaveTextContent(/Nach diesem Zug bleiben \d+ Treibstoff/)
+    const cancel = within(dialog()!).getByRole('button', { name: 'Abbrechen' })
+    expect(cancel).toHaveFocus()
+    await userEvent.tab()
+    await userEvent.tab()
+    expect(cancel).toHaveFocus()
     expect(onMoveUnit).not.toHaveBeenCalled()
     await userEvent.click(within(dialog()!).getByRole('button', { name: 'Abbrechen' }))
     expect(dialog()).not.toBeInTheDocument()
