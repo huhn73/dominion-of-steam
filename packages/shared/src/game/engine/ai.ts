@@ -1096,7 +1096,8 @@ function planUnit(
   if (isTransport(type)) return planTransport(k, playerId, unit, type, profile)
 
   // Aircraft: get back to a base before the fuel runs out
-  const bases = type.domain === 'air' ? airBases(view.cities, view.units, UNIT_TYPES, playerId) : []
+  const bases =
+    type.domain === 'air' ? airBases(view.cities, view.units, UNIT_TYPES, playerId, unit) : []
   if (type.domain === 'air' && unit.fuel != null) {
     const nearest = [...bases].sort((a, b) => hexDistance(a, unit) - hexDistance(b, unit))[0]
     if (

@@ -9,7 +9,7 @@
   },
   "move": {
     "title": "Einheit bewegen",
-    "text": "Tippe auf eine deiner Einheiten in Kesselhafen und dann auf ein markiertes Feld. Grenadiere ziehen ein Feld weit, Panzerwagen zwei. Liegen mehrere Einheiten auf einem Feld, wechselst du sie durch erneutes Tippen."
+    "text": "Tippe auf eine deiner Einheiten in Kesselhafen und dann auf ein markiertes Feld. Du siehst den Weg. Tippe noch einmal auf das Feld, um loszuziehen. Grenadiere ziehen ein Feld weit, Panzerwagen zwei. Liegen mehrere Einheiten auf einem Feld, wechselst du sie durch erneutes Tippen."
   },
   "town": {
     "title": "Neutrale Stadt erobern",

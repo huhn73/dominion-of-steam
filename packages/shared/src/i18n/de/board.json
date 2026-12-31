@@ -36,6 +36,15 @@
     "one": "{share} % der Städte · noch {count} Runde",
     "other": "{share} % der Städte · noch {count} Runden"
   },
+  "buildChange": {
+    "title": "Auftrag wechseln?",
+    "text": {
+      "one": "Du verlierst {count} Runde Bauzeit an: {from}. Trotzdem neu bauen: {to}?",
+      "other": "Du verlierst {count} Runden Bauzeit an: {from}. Trotzdem neu bauen: {to}?"
+    },
+    "keep": "Weiterbauen",
+    "change": "Auftrag wechseln"
+  },
   "noReturn": "Kein Rückweg",
   "cancel": "Abbrechen",
   "flyAnyway": "Trotzdem fliegen",

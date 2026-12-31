@@ -113,7 +113,7 @@ export function UnitPanel({
   return (
     <section
       aria-label={t('unit.unitOf', { name: type.name })}
-      className="pointer-events-auto overflow-hidden rounded-t-2xl border border-stone-300 bg-white/95 shadow-2xl shadow-stone-900/30 backdrop-blur md:rounded-xl dark:border-stone-700 dark:bg-stone-900/95 dark:shadow-black/50"
+      className="pointer-events-auto overflow-hidden rounded-t-2xl border md:min-h-0 md:overflow-y-auto border-stone-300 bg-white/95 shadow-2xl shadow-stone-900/30 backdrop-blur md:rounded-xl dark:border-stone-700 dark:bg-stone-900/95 dark:shadow-black/50"
     >
       <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300 md:hidden dark:bg-stone-600" />
       <header className="flex items-center gap-3 border-b-4 border-double border-stone-200 px-4 py-3 dark:border-stone-700">

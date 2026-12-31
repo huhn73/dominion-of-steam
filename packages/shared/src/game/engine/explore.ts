@@ -3,7 +3,7 @@ import { UNIT_TYPES } from '../catalog'
 import { airBases, returnDistance } from '../fuel'
 import { findPath, frontierNear, hexDistance, hexKey } from '../hex'
 import type { HexCoord } from '../types'
-import { budget, knowledge, logAction, snapshotVisibility, walk } from './movement'
+import { boardIfPossible, budget, knowledge, logAction, snapshotVisibility, walk } from './movement'
 import {
   addEvent,
   type GameState,
@@ -102,7 +102,7 @@ export function exploreTurn(state: GameState, unit: UnitState) {
   while (budget(unit) > 0) {
     const { view, idx } = knowledge(state, owner)
     const viewUnit = view.units.find((u) => u.id === unit.id)!
-    const bases = airBases(view.cities, view.units, UNIT_TYPES, owner)
+    const bases = airBases(view.cities, view.units, UNIT_TYPES, owner, viewUnit)
     const frontier = frontierNear(idx, unit, unit.fuel ?? type.range ?? 12, CANDIDATES)
     const reachable = (fuel: number) => {
       for (const t of frontier) {
@@ -138,6 +138,8 @@ export function exploreTurn(state: GameState, unit: UnitState) {
     if (!step(home[0]!)) break
   }
 
+  // The round ends over an own carrier with room: land there
+  boardIfPossible(state, unit, knowledge(state, owner).idx)
   logAction(state, unit, 'move', [start, ...walked], null, before)
   updateKnowledge(state)
 }

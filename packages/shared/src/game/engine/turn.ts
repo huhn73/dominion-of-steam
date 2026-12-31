@@ -4,7 +4,14 @@ import { findPath, hexDistance, hexKey, marchTurns, sameHex } from '../hex'
 import type { HexCoord } from '../types'
 import { destroyUnit } from './combat'
 import { exploreTurn } from './explore'
-import { knowledge, logAction, refreshNeedsOrders, snapshotVisibility, walk } from './movement'
+import {
+  boardIfPossible,
+  knowledge,
+  logAction,
+  refreshNeedsOrders,
+  snapshotVisibility,
+  walk,
+} from './movement'
 import {
   addEvent,
   factionOf,
@@ -318,16 +325,20 @@ function executeStandingOrders(state: GameState, playerId: string) {
   }
 }
 
-/** Move a unit towards a target with its full budget. Returns true when it arrived, null when blocked. */
+/** Move a unit towards a target with its full budget; it boards an own ship there. Returns true when it arrived, null when blocked. */
 function advance(state: GameState, unit: UnitState, target: HexCoord): boolean | null {
-  if (sameHex(unit, target)) return true
   const { view, idx } = knowledge(state, unit.ownerId)
+  if (sameHex(unit, target)) {
+    boardIfPossible(state, unit, idx)
+    return true
+  }
   const viewUnit = view.units.find((u) => u.id === unit.id)
   const path = viewUnit && findPath(viewUnit, target, idx)
   if (!path) return null
   const before = snapshotVisibility(state)
   const start = { col: unit.col, row: unit.row }
   const { walked, blocked } = walk(state, unit, path)
+  if (sameHex(unit, target)) boardIfPossible(state, unit, idx)
   logAction(state, unit, 'move', [start, ...walked], null, before)
   updateKnowledge(state)
   if (blocked) return null

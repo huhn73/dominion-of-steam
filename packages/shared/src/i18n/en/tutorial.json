@@ -9,7 +9,7 @@
   },
   "move": {
     "title": "Moving a unit",
-    "text": "Tap one of your units in Kesselhafen and then a highlighted tile. Grenadiers move one tile, Armoured Cars two. If several units share a tile, tap again to switch between them."
+    "text": "Tap one of your units in Kesselhafen and then a highlighted tile. You see the route. Tap the tile again to set off. Grenadiers move one tile, Armoured Cars two. If several units share a tile, tap again to switch between them."
   },
   "town": {
     "title": "Capturing a neutral city",

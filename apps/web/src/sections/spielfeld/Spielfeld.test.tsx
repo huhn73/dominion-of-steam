@@ -458,6 +458,50 @@ describe('Rundenbericht', () => {
   })
 })
 
+describe('Bauauftrag wechseln', () => {
+  const cityWith = (progress: number) => {
+    const home = data.cities.find((c) => c.ownerId === 'p1')!
+    const production = { unitTypeId: 'panzerwagen', progress, turnsRemaining: 6 - progress }
+    const cities = data.cities.map((c) => (c.id === home.id ? { ...c, production } : c))
+    // Without units on the tile the first tap opens the city
+    const units = data.units.filter((u) => u.col !== home.col || u.row !== home.row)
+    const onSetProduction = vi.fn()
+    renderBoard({ cities, units, onSetProduction })
+    tap(home)
+    return { home, onSetProduction }
+  }
+  const pick = (name: RegExp) =>
+    userEvent.click(
+      within(screen.getByRole('region', { name: /Stadt/ })).getByRole('button', { name }),
+    )
+  const dialog = () => screen.queryByRole('alertdialog', { name: 'Auftrag wechseln?' })
+
+  it('fragt nach, bevor Baufortschritt verloren geht', async () => {
+    const { home, onSetProduction } = cityWith(5)
+    await pick(/^Grenadiere/)
+    expect(dialog()).toHaveTextContent('Du verlierst 5 Runden Bauzeit an: Panzerwagen')
+    await userEvent.click(screen.getByRole('button', { name: 'Weiterbauen' }))
+    expect(dialog()).not.toBeInTheDocument()
+    await pick(/^Grenadiere/)
+    await userEvent.keyboard('{Escape}')
+    expect(dialog()).not.toBeInTheDocument()
+    expect(onSetProduction).not.toHaveBeenCalled()
+    await pick(/^Grenadiere/)
+    await userEvent.click(screen.getByRole('button', { name: 'Auftrag wechseln' }))
+    expect(dialog()).not.toBeInTheDocument()
+    expect(onSetProduction).toHaveBeenCalledExactlyOnceWith(home.id, 'grenadiere')
+  })
+
+  it('fragt ohne Fortschritt und beim selben Typ nicht', async () => {
+    const { home, onSetProduction } = cityWith(0)
+    await pick(/^Panzerwagen/)
+    expect(onSetProduction).not.toHaveBeenCalled()
+    await pick(/^Grenadiere/)
+    expect(dialog()).not.toBeInTheDocument()
+    expect(onSetProduction).toHaveBeenCalledExactlyOnceWith(home.id, 'grenadiere')
+  })
+})
+
 describe('Flugzeuge: Treibstoffschutz und Erkunden', () => {
   const plane = () => data.units.find((u) => u.id === 'u8')!
   const planeType = () => data.unitTypes.find((t) => t.id === 'doppeldecker')!

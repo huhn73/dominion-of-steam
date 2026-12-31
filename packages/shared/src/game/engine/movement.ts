@@ -88,6 +88,7 @@ export function walk(state: GameState, unit: UnitState, path: HexCoord[]) {
 
 /** Load the unit onto an own transport or carrier on its tile, if it ends there */
 export function boardIfPossible(state: GameState, unit: UnitState, idx: BoardIndex) {
+  if (unit.carriedBy) return
   const type = unitType(unit.unitTypeId)
   const tile = tileAt(state, unit)
   if (type.domain === 'sea' || !tile) return
@@ -118,11 +119,19 @@ export function logAction(
     ) || state.cities.some((c) => c.ownerId === p.id && path.some((s) => hexDistance(c, s) <= 1))
   for (const p of state.participants) {
     if (p.id === unit.ownerId || p.status !== 'active' || !near(p)) continue
-    // A hidden submarine leaves no trace in the opponents' replay
-    if (hiddenFrom(state, p.id, unit)) continue
+    // A hidden submarine leaves no trace in the opponents' replay: a move shows only the tiles
+    // where it was seen, a strike from hiding nothing at all
+    const hiddenAt = (at: HexCoord) =>
+      hiddenFrom(state, p.id, { ...unit, col: at.col, row: at.row })
+    if (action !== 'move' && hiddenAt(unit)) continue
     const after = visibleTiles(state, p.id)
     const before = seenBefore.get(p.id) ?? new Set()
-    const seen = path.filter((c) => before.has(hexKey(c)) || after.has(hexKey(c)))
+    const seen = path.filter(
+      (c, i) =>
+        (before.has(hexKey(c)) || after.has(hexKey(c))) &&
+        // The path of a strike ends on the target's tile, not on the submarine's
+        !hiddenAt(i === path.length - 1 ? unit : c),
+    )
     if (seen.length) seenBy[p.id] = seen
   }
   state.log.push({

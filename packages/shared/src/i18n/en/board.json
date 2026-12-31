@@ -36,6 +36,15 @@
     "one": "{share} % of the cities · {count} round left",
     "other": "{share} % of the cities · {count} rounds left"
   },
+  "buildChange": {
+    "title": "Change build order?",
+    "text": {
+      "one": "You lose {count} round of work on: {from}. Build this instead: {to}?",
+      "other": "You lose {count} rounds of work on: {from}. Build this instead: {to}?"
+    },
+    "keep": "Keep building",
+    "change": "Change order"
+  },
   "noReturn": "No way back",
   "cancel": "Cancel",
   "flyAnyway": "Fly anyway",

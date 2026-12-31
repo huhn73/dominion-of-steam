@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gameText } from './report'
 import { Crosshair, Crown, Fuel, Hourglass, Map as MapIcon, Maximize2, Play, SkipForward, Swords, Trophy, X } from 'lucide-react'
-import type { BoardCue, GameEvent, HexCoord, SpielfeldUndZuegeProps, Unit } from '../types'
+import type { BoardCue, City, GameEvent, HexCoord, SpielfeldUndZuegeProps, Unit } from '../types'
 import { ambienceMix, mixChanged } from '../../../audio/ambience'
 import {
   type AttackTarget,
@@ -223,9 +223,14 @@ export function Spielfeld({
     [selectedUnit, selectedIsYours, canAct, mode, idx],
   )
   const bases = useMemo(() => airBases(cities, units, unitTypes, youId), [cities, units, unitTypes, youId])
+  // An aircraft on board a full carrier still has its own place there
+  const basesFor = useCallback(
+    (unit: Unit | null) => (unit?.carriedBy ? airBases(cities, units, unitTypes, youId, unit) : bases),
+    [bases, cities, units, unitTypes, youId],
+  )
   const unsafe = useMemo(
-    () => (selectedUnit ? unsafeTiles(selectedUnit, selectedType, reach, bases) : new Set<string>()),
-    [selectedUnit, selectedType, reach, bases],
+    () => (selectedUnit ? unsafeTiles(selectedUnit, selectedType, reach, basesFor(selectedUnit)) : new Set<string>()),
+    [selectedUnit, selectedType, reach, basesFor],
   )
   // Stable arrays for the memoised map layers
   const reachableCoords = useMemo(() => [...reach.values()].map((r) => r.coord), [reach])
@@ -268,7 +273,23 @@ export function Spielfeld({
 
   const pendingOrders = units.filter((u) => u.ownerId === youId && u.needsOrders && !u.carriedBy)
 
+  /** Another type picked in a city whose build already has rounds in it */
+  const [pendingBuild, setPendingBuild] = useState<{ cityId: string; from: string; to: string } | null>(null)
+  const askedCity = pendingBuild && canAct ? cities.find((c) => c.id === pendingBuild.cityId) : undefined
+  /** Rounds that would be lost; 0 when the question no longer applies */
+  const lostRounds =
+    askedCity?.ownerId === youId && askedCity.production?.unitTypeId === pendingBuild?.from
+      ? (askedCity.production?.progress ?? 0)
+      : 0
+  const pickProduction = (city: City, typeId: string) => {
+    const build = city.production
+    if (build && build.progress > 0 && build.unitTypeId !== typeId)
+      setPendingBuild({ cityId: city.id, from: build.unitTypeId, to: typeId })
+    else onSetProduction?.(city.id, typeId)
+  }
+
   const resetTransient = () => {
+    setPendingBuild(null)
     setPreview(null)
     setPendingAttack(null)
     setPendingMove(null)
@@ -612,7 +633,7 @@ export function Spielfeld({
     const unit = units.find((u) => u.id === unitId)
     const path = unit && findPath(unit, target, idx)
     if (unit && path) {
-      const safety = moveSafety(unit, typeById.get(unit.unitTypeId), target, path.length, bases)
+      const safety = moveSafety(unit, typeById.get(unit.unitTypeId), target, path.length, basesFor(unit))
       if (!safety.safe) {
         setPreview(null)
         setPendingMove({ unitId, target, inReach, pathLength: path.length, ...safety })
@@ -625,7 +646,7 @@ export function Spielfeld({
   const returnToBase = (unitId: string) => {
     const unit = units.find((u) => u.id === unitId)
     if (!unit) return
-    const home = [...bases]
+    const home = [...basesFor(unit)]
       .sort((a, b) => hexDistance(a, unit) - hexDistance(b, unit))
       .find((b) => findPath(unit, b, idx))
     if (home) commitMove(unitId, home, reachableTiles(unit, idx).has(hexKey(home)))
@@ -764,6 +785,7 @@ export function Spielfeld({
     else if (report && reportFooter === 'continue') continueFromReport()
     else if (report) return // pending replay: watch or skip explicitly
     else if (pendingAttack) setPendingAttack(null)
+    else if (pendingBuild) setPendingBuild(null)
     else if (pendingMove) setPendingMove(null)
     else if (mode !== 'normal') resetTransient()
     else if (preview) setPreview(null)
@@ -1034,22 +1056,6 @@ export function Spielfeld({
         </div>
       )}
 
-      {/* Tutorial: below the event log; hidden while the turn report or the result card is open */}
-      {tutorial?.current && !report && !result && (
-        <div
-          className={`pointer-events-none absolute inset-x-3 top-16 z-20 sm:inset-x-auto sm:left-4 sm:w-[24rem] md:top-20 ${
-            selectedUnit || selectedCity ? 'max-md:hidden' : ''
-          }`}
-        >
-          <TutorialPanel
-            tutorial={tutorial}
-            onNext={() => onTutorialNext?.()}
-            onSkip={() => onTutorialSkip?.()}
-            onLeave={() => onLeave?.()}
-          />
-        </div>
-      )}
-
       {/* Turn report: bottom sheet on mobile, card below the event log on desktop */}
       {report && !result && (
         <div className="absolute inset-x-0 bottom-0 z-30 md:inset-x-auto md:bottom-auto md:left-4 md:top-20 md:w-[26rem]">
@@ -1170,9 +1176,27 @@ export function Spielfeld({
         </div>
       )}
 
-      {/* Bottom-left: unit info / sheet */}
+      {/* Left: tutorial below the event log (hidden while the turn report or the result card is
+          open), unit info at the bottom. From md on both share one column: in a low window the
+          unit info shrinks and scrolls instead of covering the tutorial. */}
+      <div className="contents md:pointer-events-none md:absolute md:bottom-4 md:left-4 md:top-20 md:z-20 md:flex md:w-96 md:flex-col md:gap-2">
+      {tutorial?.current && !report && !result && (
+        <div
+          className={`pointer-events-none absolute inset-x-3 top-16 z-20 sm:inset-x-auto sm:left-4 sm:w-[24rem] md:static md:w-auto md:shrink-0 ${
+            selectedUnit || selectedCity ? 'max-md:hidden' : ''
+          }`}
+        >
+          <TutorialPanel
+            tutorial={tutorial}
+            onNext={() => onTutorialNext?.()}
+            onSkip={() => onTutorialSkip?.()}
+            onLeave={() => onLeave?.()}
+          />
+        </div>
+      )}
+
       {selectedUnit && selectedType && (
-        <div className="absolute inset-x-0 bottom-0 z-20 md:inset-x-auto md:bottom-4 md:left-4 md:w-96">
+        <div className="absolute inset-x-0 bottom-0 z-20 md:pointer-events-auto md:static md:mt-auto md:flex md:min-h-0 md:flex-col">
           <UnitPanel
             unit={selectedUnit}
             type={selectedType}
@@ -1203,7 +1227,7 @@ export function Spielfeld({
               onSetExplore?.(selectedUnit.id)
             }}
             onReturnToBase={() => returnToBase(selectedUnit.id)}
-            atBase={returnDistance(selectedUnit, bases) === 0}
+            atBase={returnDistance(selectedUnit, basesFor(selectedUnit)) === 0}
             onPatrolConfirm={() => {
               onSetPatrol?.(selectedUnit.id, [selectedUnit, ...patrolPoints])
               resetTransient()
@@ -1224,6 +1248,7 @@ export function Spielfeld({
           />
         </div>
       )}
+      </div>
 
       {/* Right: city panel / sheet */}
       {selectedCity && (
@@ -1238,9 +1263,50 @@ export function Spielfeld({
             garrison={garrison}
             overview={overview}
             onSelectUnit={(id) => selectUnit(id)}
-            onSetProduction={(typeId) => onSetProduction?.(selectedCity.id, typeId)}
-            onClose={() => setSelectedCityId(null)}
+            onSetProduction={(typeId) => pickProduction(selectedCity, typeId)}
+            onClose={() => {
+              setPendingBuild(null)
+              setSelectedCityId(null)
+            }}
           />
+        </div>
+      )}
+
+      {/* Another build order: the rounds already spent would be lost */}
+      {pendingBuild && lostRounds > 0 && (
+        <div className="absolute inset-0 z-40 flex items-end justify-center bg-stone-950/50 p-3 sm:items-center">
+          <div role="alertdialog" aria-labelledby="dos-build-title" className="w-full max-w-sm rounded-xl border border-stone-300 bg-white p-5 shadow-2xl dark:border-stone-700 dark:bg-stone-900">
+            <h2 id="dos-build-title" className="font-['Big_Shoulders_Display'] text-2xl font-black uppercase tracking-wider">
+              {t('board.buildChange.title')}
+            </h2>
+            <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">
+              {t('board.buildChange.text', {
+                count: lostRounds,
+                from: typeById.get(pendingBuild.from)?.name ?? pendingBuild.from,
+                to: typeById.get(pendingBuild.to)?.name ?? pendingBuild.to,
+              })}
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setPendingBuild(null)}
+                className="min-h-11 flex-1 rounded-md border border-stone-300 text-sm font-semibold hover:border-teal-500 dark:border-stone-600"
+              >
+                {t('board.buildChange.keep')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingBuild(null)
+                  onSetProduction?.(pendingBuild.cityId, pendingBuild.to)
+                }}
+                className="min-h-11 flex-1 rounded-md bg-rose-600 text-sm font-bold uppercase tracking-wider text-white hover:bg-rose-500"
+              >
+                {t('board.buildChange.change')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

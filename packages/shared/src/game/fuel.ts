@@ -2,23 +2,32 @@ import { hexDistance, hexKey } from './hex'
 import type { City, HexCoord, Unit, UnitType } from './types'
 
 // Fuel rules for aircraft, shared by the engine (explore order) and the client (range display,
-// „Kein Rückweg“ confirmation, end-turn warning). A base is an own city or an own carrier.
+// „Kein Rückweg“ confirmation, end-turn warning). A base is an own city or an own carrier
+// with room.
 
 export const isAircraft = (unit: Unit, type: UnitType | undefined) =>
   type?.domain === 'air' && unit.fuel != null
 
-/** Own cities and own carriers (not carried themselves) where an aircraft can land and refuel */
+/**
+ * Own cities and own carriers (not carried themselves) where an aircraft can land and refuel.
+ * Full carriers do not count, except for `aircraft` already on board: its place stays its own.
+ */
 export function airBases(
   cities: City[],
   units: Unit[],
   unitTypes: UnitType[],
   ownerId: string,
+  aircraft?: Unit | null,
 ): HexCoord[] {
-  const carriers = new Set(unitTypes.filter((t) => t.cargoDomain === 'air').map((t) => t.id))
+  const capacity = new Map(
+    unitTypes.filter((t) => t.cargoDomain === 'air').map((t) => [t.id, t.capacity]),
+  )
+  const hasRoom = (u: Unit) =>
+    u.id === aircraft?.carriedBy || u.cargoUnitIds.length < (capacity.get(u.unitTypeId) ?? 0)
   return [
     ...cities.filter((c) => c.ownerId === ownerId).map((c) => ({ col: c.col, row: c.row })),
     ...units
-      .filter((u) => u.ownerId === ownerId && !u.carriedBy && carriers.has(u.unitTypeId))
+      .filter((u) => u.ownerId === ownerId && !u.carriedBy && hasRoom(u))
       .map((u) => ({ col: u.col, row: u.row })),
   ]
 }
