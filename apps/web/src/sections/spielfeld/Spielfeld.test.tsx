@@ -34,10 +34,11 @@ function renderBoard(overrides: Partial<SpielfeldUndZuegeProps> = {}) {
 
 const nextUnitButton = () => screen.getByRole('button', { name: /Nächste/ })
 const endTurnButton = () => screen.getByRole('button', { name: /Zug beenden/ })
-/** Tap a tile: in jsdom the map's camera stays at 0/0/1, so hex pixels are screen pixels */
-function tap(c: HexCoord) {
+/** Tap a tile: without a measured size the map's camera stays at 0/0/1, hex pixels are screen pixels */
+function tap(c: HexCoord, cam = { x: 0, y: 0, scale: 1 }) {
   const map = screen.getByRole('application', { name: 'Spielkarte' })
-  const { x, y } = hexToPixel(c)
+  const at = hexToPixel(c)
+  const [x, y] = [cam.x + at.x * cam.scale, cam.y + at.y * cam.scale]
   fireEvent.pointerDown(map, { clientX: x, clientY: y, pointerId: 1, button: 0 })
   fireEvent.pointerUp(map, { clientX: x, clientY: y, pointerId: 1, button: 0 })
 }
@@ -607,26 +608,27 @@ describe('Rückfragen halten die Tastatur fest (#11)', () => {
   })
 })
 
-describe('Flugzeuge: Treibstoffschutz und Erkunden', () => {
-  const plane = () => data.units.find((u) => u.id === 'u8')!
-  const planeType = () => data.unitTypes.find((t) => t.id === 'doppeldecker')!
-  /** Reachable tiles of the Doppeldecker split into safe and unsafe, straight from the shared rules */
-  const tiles = (units = data.units) => {
-    const idx = buildIndex(data.map, data.cities, units, data.unitTypes, 'p1')
-    const unit = units.find((u) => u.id === 'u8')!
-    const reach = reachableTiles(unit, idx)
-    const unsafe = unsafeTiles(
-      unit,
-      planeType(),
-      reach,
-      airBases(data.cities, units, data.unitTypes, 'p1'),
-    )
-    const all = [...reach.values()]
-    return {
-      unsafe: all.filter((r) => unsafe.has(hexKey(r.coord))).map((r) => r.coord),
-      safe: all.filter((r) => !unsafe.has(hexKey(r.coord)) && r.dist > 0).map((r) => r.coord),
-    }
+const plane = () => data.units.find((u) => u.id === 'u8')!
+const planeType = () => data.unitTypes.find((t) => t.id === 'doppeldecker')!
+/** Reachable tiles of the Doppeldecker split into safe and unsafe, straight from the shared rules */
+const tiles = (units = data.units) => {
+  const idx = buildIndex(data.map, data.cities, units, data.unitTypes, 'p1')
+  const unit = units.find((u) => u.id === 'u8')!
+  const reach = reachableTiles(unit, idx)
+  const unsafe = unsafeTiles(
+    unit,
+    planeType(),
+    reach,
+    airBases(data.cities, units, data.unitTypes, 'p1'),
+  )
+  const all = [...reach.values()]
+  return {
+    unsafe: all.filter((r) => unsafe.has(hexKey(r.coord))).map((r) => r.coord),
+    safe: all.filter((r) => !unsafe.has(hexKey(r.coord)) && r.dist > 0).map((r) => r.coord),
   }
+}
+
+describe('Flugzeuge: Treibstoffschutz und Erkunden', () => {
   const dialog = () => screen.queryByRole('alertdialog', { name: 'Kein Rückweg' })
 
   it('schraffiert Felder ohne Rückweg rot', () => {
@@ -974,6 +976,49 @@ describe('Kamera', () => {
     fireEvent.keyDown(window, { key: '-' })
     expect(camera().scale).toBeGreaterThanOrEqual(0.45 - 1e-9)
   })
+
+  it.each(['Auftrag wechseln?', 'Zug beenden?', 'Kein Rückweg'])(
+    'hält die Karte bei „%s“ an, auch nach einem Klick auf den Text (#12)',
+    async (name) => {
+      const home = data.cities.find((c) => c.ownerId === 'p1')!
+      const production = { unitTypeId: 'panzerwagen', progress: 5, turnsRemaining: 1 }
+      const { onEndTurn } = renderBoard({
+        cities: data.cities.map((c) => (c.id === home.id ? { ...c, production } : c)),
+        units: data.units.filter((u) => u.col !== home.col || u.row !== home.row),
+      })
+      if (name === 'Auftrag wechseln?') {
+        tap(home, camera())
+        const city = within(screen.getByRole('region', { name: /Stadt/ }))
+        await userEvent.click(city.getByRole('button', { name: /^Grenadiere/ }))
+      } else if (name === 'Zug beenden?') {
+        await userEvent.click(endTurnButton())
+      } else {
+        tap(plane(), camera())
+        const target = tiles().unsafe[0]!
+        tap(target, camera())
+        tap(target, camera())
+      }
+      const dialog = screen.getByRole('alertdialog', { name })
+      const first = within(dialog).getAllByRole('button')[0]!
+      const before = camera()
+      const keys = ['+', '-', 'f', 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']
+      const press = () =>
+        keys.map((key) => (fireEvent.keyDown(document.activeElement!, { key }), camera()))
+      expect(press()).toEqual(keys.map(() => before))
+      // A click on the text drops the focus
+      first.blur()
+      expect(document.body).toHaveFocus()
+      expect(press()).toEqual(keys.map(() => before))
+      await userEvent.tab()
+      expect(first).toHaveFocus()
+
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      fireEvent.keyDown(window, { key: '+' })
+      expect(camera().scale).toBeGreaterThan(before.scale)
+      expect(onEndTurn).not.toHaveBeenCalled()
+    },
+  )
 
   it('skaliert den Pinch-Zoom mit der Zoom-Empfindlichkeit', () => {
     const pinch = () => {

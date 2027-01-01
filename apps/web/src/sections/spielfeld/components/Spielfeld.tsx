@@ -863,12 +863,14 @@ export function Spielfeld({
 
   // Keyboard: Esc steps back, N or Space jumps to the next unit, +/- zoom, arrows pan (Shift
   // four times as far), F fits the map (outside dialogs and inputs)
-  const keyRef = useRef({ cancel: cancelStep, next: nextUnit, nextAllowed: false, zoomBy, panBy, fitMap })
+  const asking = askingBuild || confirmEnd || !!pendingMove
+  const keyRef = useRef({ cancel: cancelStep, next: nextUnit, nextAllowed: false, asking, zoomBy, panBy, fitMap })
   useEffect(() => {
     keyRef.current = {
       cancel: cancelStep,
       next: nextUnit,
-      nextAllowed: canAct && !pendingAttack && !pendingMove && !askingBuild && !confirmEnd && mode === 'normal',
+      nextAllowed: canAct && !pendingAttack && !asking && mode === 'normal',
+      asking,
       zoomBy,
       panBy,
       fitMap,
@@ -885,6 +887,11 @@ export function Spielfeld({
       }
       if (inControl(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
       const k = keyRef.current
+      // A tap on the question's text drops its focus; the map behind it must still not move
+      if (k.asking) {
+        if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault()
+        return
+      }
       const step = e.shiftKey ? KEY_PAN_PX * 4 : KEY_PAN_PX
       switch (e.key) {
         case 'n':
