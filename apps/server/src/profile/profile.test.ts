@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { awardBadges } from './badges'
 import type { NotificationInput } from '../notifications/service'
 import { backfillResults } from './results'
@@ -475,7 +475,10 @@ describe.skipIf(!url)('Profil & Einstellungen (Datenbank)', () => {
     const files = await readdir(path.join(uploadsDir, 'avatars'))
     expect(files).toContain(path.basename(second))
     expect(files).not.toContain(path.basename(first))
-    const pixel = await sharp(path.join(uploadsDir, 'avatars', path.basename(second)))
+    // Read first: sharp keeps a file it opened itself locked on Windows
+    const pixel = await sharp(
+      await readFile(path.join(uploadsDir, 'avatars', path.basename(second))),
+    )
       .extract({ left: 128, top: 128, width: 1, height: 1 })
       .raw()
       .toBuffer()

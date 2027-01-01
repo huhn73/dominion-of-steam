@@ -362,8 +362,14 @@ export function createProfileService(
       const file = path.join(avatarDir, name)
       const info = await stat(file).catch(() => null)
       if (!info?.isFile() || now.getTime() - info.mtimeMs < graceMs) continue
-      await unlink(file).catch(() => undefined)
-      deleted++
+      try {
+        await unlink(file)
+        deleted++
+      } catch (err) {
+        // Already gone is fine; a locked file stays for the next start
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+          log?.(`Verwaister Avatar ${name} konnte nicht gelöscht werden`, err)
+      }
     }
     return { converted, cleared, deleted }
   }

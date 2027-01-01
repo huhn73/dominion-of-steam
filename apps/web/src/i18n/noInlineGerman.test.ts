@@ -30,7 +30,7 @@ function files(dir: string): string[] {
 
 /** Lines that look like German text for players */
 function suspicious(source: string) {
-  return source.split('\n').flatMap((line, i) => {
+  return source.split(/\r?\n/).flatMap((line, i) => {
     // `// i18n-ignore` marks a line that is no text for players
     if (line.includes('i18n-ignore')) return []
     const code = line.replace(/\/\/.*$/, '').trim()
@@ -53,4 +53,15 @@ describe('Keine Inline-Texte auf Deutsch', () => {
       )
     expect(found).toEqual([])
   })
+})
+
+it.each(['\n', '\r\n'])('erkennt Kommentare auch bei Zeilenenden %j (#14)', (eol) => {
+  const source = [
+    '// Über die Karte',
+    'const n = 1 // nächste Runde',
+    'Abbrechen',
+    'const label = "Zurück" // sichtbar',
+    '',
+  ].join(eol)
+  expect(suspicious(source)).toEqual(['3: Abbrechen', '4: const label = "Zurück"'])
 })
