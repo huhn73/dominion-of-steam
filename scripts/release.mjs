@@ -53,7 +53,7 @@ console.log(
   `  Neuigkeiten für ${version} in packages/shared/src/news/index.ts eintragen (Test verlangt es)`,
 )
 console.log(`  git commit -am "Version ${version}"`)
-console.log('  git push origin main:dev')
+console.log('  git push origin main   (geht live)')
 console.log(
   `  Beim Deploy auf main entstehen Tag v${version}, Image v${version} und das GitHub-Release.`,
 )

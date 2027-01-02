@@ -24,6 +24,72 @@ export interface ReleaseNotes {
 
 export const NEWS: readonly ReleaseNotes[] = [
   {
+    version: '0.13.0',
+    date: '2027-01-02',
+    items: [
+      {
+        de: {
+          title: 'Einheiten ohne Befehl',
+          text: 'Neben „Nächste“ öffnet sich jetzt eine Liste aller Einheiten, die noch auf Befehle warten, mit Filter nach Land, See und Luft und dem Treibstoff der Flugzeuge.',
+        },
+        en: {
+          title: 'Units without orders',
+          text: 'Next to “Next” you can now open a list of all units still waiting for orders, with a filter for land, sea and air and the fuel of your aircraft.',
+        },
+      },
+      {
+        de: {
+          title: 'Gegnerzüge in deinem Tempo',
+          text: 'Die Wiedergabe der Gegnerzüge lässt sich anhalten und springt auf Wunsch zum nächsten sichtbaren Gefecht, und getarnte Tauchboote verrät sie nicht mehr.',
+        },
+        en: {
+          title: 'Enemy moves at your pace',
+          text: 'You can pause the replay of enemy moves or jump to the next visible fight, and it no longer gives away hidden Submersibles.',
+        },
+      },
+      {
+        de: {
+          title: 'Halt im Gelände',
+          text: 'Hält Wald, Hügel oder Gebirge ein Fahrzeug auf, zeigt die Routenvorschau an dieser Stelle ein Symbol und erklärt den Grund.',
+        },
+        en: {
+          title: 'Stopped by terrain',
+          text: 'When forest, hills or mountains stop a vehicle, the route preview shows a symbol at that spot and explains why.',
+        },
+      },
+      {
+        de: {
+          title: 'An Bord und sicher gelandet',
+          text: 'Einheiten gehen auch nach Marsch, Patrouille und Erkundung an Bord eines eigenen Schiffs mit Platz, und volle Flugzeugträger zählen bei der Treibstoffwarnung nicht mehr als Landeplatz.',
+        },
+        en: {
+          title: 'On board and safely landed',
+          text: 'Units now also board one of your ships with room after marching, patrolling or exploring, and the fuel warning no longer counts full aircraft carriers as a place to land.',
+        },
+      },
+      {
+        de: {
+          title: 'Sichere Rückfragen',
+          text: 'Bevor du durch einen neuen Bauauftrag Bauzeit verlierst, fragt das Spiel nach, und solange eine Rückfrage offen ist, bleiben Karte und Zugende gesperrt.',
+        },
+        en: {
+          title: 'Safer confirmations',
+          text: 'The game asks before a new build order costs you building time, and while a question is open, the map and the end of your turn stay locked.',
+        },
+      },
+      {
+        de: {
+          title: 'Tutorial auf kleinen Bildschirmen',
+          text: 'In niedrigen Fenstern verdeckt die Einheitenkarte die Anleitung nicht mehr, und der Text erklärt jetzt den zweiten Tipp zum Losziehen.',
+        },
+        en: {
+          title: 'Tutorial on small screens',
+          text: 'In low windows the unit card no longer covers the instructions, and the text now explains the second tap that starts a move.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.12.0',
     date: '2026-11-07',
     items: [
